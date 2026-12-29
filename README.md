@@ -14,6 +14,7 @@
 
 | | |
 |---|---|
+| 🎥 **Câmera no site** | Lê sozinha ao ver um código (ou pelo botão) e apita a cada etiqueta |
 | 📸 **Lê a etiqueta** | IA de visão extrai o endereço do destinatário, mesmo com a foto torta |
 | 🔎 **Lê códigos** | Código de barras e QR (ZXing) |
 | ✅ **Confere o CEP** | Completa rua, bairro e cidade pelo ViaCEP |

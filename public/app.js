@@ -107,32 +107,121 @@ function render() {
   $('links').textContent = '';
 }
 
+let audio;
+function beep(ok = true) {
+  audio ||= new AudioContext();
+  audio.resume();
+  const osc = audio.createOscillator(), gain = audio.createGain();
+  osc.frequency.value = ok ? 1200 : 300;
+  gain.gain.value = 0.3;
+  osc.connect(gain).connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + (ok ? 0.15 : 0.4));
+  navigator.vibrate?.(ok ? 80 : [80, 60, 80]);
+}
+
+const same = (a, b) => a.cep === b.cep && a.number === b.number && a.name === b.name && a.street === b.street;
+
+// lê uma imagem e acrescenta as entregas novas; devolve quantas entraram
+async function addFrom(canvas) {
+  const code = barcode(canvas);
+  const found = await ler(canvas);
+  let added = 0;
+  for (const entrega of found) {
+    if (full()) break;
+    const stop = { ...entrega, cep: String(entrega.cep || '').replace(/\D/g, ''), code: found.length === 1 ? code : '' };
+    await fillFromCep(stop);
+    if (stops.some(s => same(s, stop))) continue;
+    stops.push(stop);
+    added++;
+    save(); render();
+  }
+  beep(added > 0);
+  if (!added) status(found.length ? 'Essa etiqueta já está na lista.' : 'Não li o endereço. Aproxime e tente de novo.');
+  else status(`Lida! ${stops.length} na lista.`);
+  return added;
+}
+
 $('photo').onchange = $('gallery').onchange = async e => {
   const files = [...e.target.files];
   e.target.value = '';
-  let failed = 0, reason = '';
   for (const [n, file] of files.entries()) {
     if (full()) break;
     status(`Lendo etiqueta ${n + 1} de ${files.length}…`);
     try {
-      const canvas = await toCanvas(file);
-      const code = barcode(canvas);
-      const found = await ler(canvas);
-      if (!found.length) { failed++; continue; }
-      for (const entrega of found) {
-        if (full()) break;
-        const stop = { ...entrega, cep: (entrega.cep || '').replace(/\D/g, ''), code: found.length === 1 ? code : '' };
-        await fillFromCep(stop);
-        stops.push(stop);
-        save(); render();
-      }
+      await addFrom(await toCanvas(file));
     } catch (err) {
       console.error(err);
-      failed++; reason = err.message;
+      beep(false);
+      status(err.message);
     }
-    status(failed ? `${failed} foto(s) sem leitura. ${reason || 'Fotografe a etiqueta mais de perto.'}` : 'Confira os endereços e monte a rota.');
   }
 };
+
+// câmera dentro do site: lê sozinha quando vê um código, ou pelo botão
+let stream, busy = false, armed = true, clear = 0;
+
+function frame() {
+  const video = $('video'), c = document.createElement('canvas');
+  const k = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+  c.width = video.videoWidth * k; c.height = video.videoHeight * k;
+  c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+  return c;
+}
+
+async function capture(canvas) {
+  if (busy || full()) return;
+  if (!canvas.width) return status('A câmera ainda está abrindo. Toque de novo.');
+  busy = true; armed = false; clear = 0;
+  $('shot').disabled = true;
+  status('Lendo etiqueta…');
+  try {
+    await addFrom(canvas);
+  } catch (err) {
+    console.error(err);
+    beep(false);
+    status(err.message);
+  }
+  busy = false;
+  $('shot').disabled = false;
+}
+
+async function watch() {
+  while (stream) {
+    await sleep(400);
+    if (busy || !$('video').videoWidth) continue;
+    const canvas = frame();
+    // só lê de novo depois que o código anterior sair da tela, para não gastar em dobro
+    if (!barcode(canvas)) { if (++clear >= 3) armed = true; }
+    else if (armed) await capture(canvas);
+    else clear = 0;
+  }
+}
+
+function closeCamera() {
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null;
+  $('camera').hidden = true;
+}
+
+$('open').onclick = async () => {
+  if (stream) return;
+  audio ||= new AudioContext(); // o som precisa nascer de um toque
+  audio.resume();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  } catch {
+    return status('Não consegui abrir a câmera. Libere o acesso ou use a foto da galeria.');
+  }
+  $('video').srcObject = stream;
+  $('camera').hidden = false;
+  await $('video').play();
+  armed = true;
+  status('Aponte para a etiqueta. Se não ler sozinho, toque em Ler etiqueta.');
+  watch();
+};
+$('shot').onclick = () => capture(frame());
+$('close').onclick = closeCamera;
 
 $('clear').onclick = () => {
   if (!confirm('Apagar todos os endereços deste aparelho?')) return;

@@ -19,7 +19,7 @@ const { optimize } = require('./public/logic.js');
     res.writeHead(200, { 'Content-Security-Policy': csp, 'Content-Type': types[file.split('.').pop()] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
   }).listen(8123);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const page = await browser.newPage({ viewport: { width: 400, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -40,6 +40,19 @@ const { optimize } = require('./public/logic.js');
   assert.strictEqual(await value('Rua'), 'Rua das Flores');
   await page.click('#route');
   await page.waitForSelector('#links a');
+  // câmera: botão manual e leitura automática por código, sem repetir o mesmo código parado
+  let calls = 0;
+  await page.route('**/api/ler', r => r.fulfill(json({ entregas: [{ name: 'Cam ' + ++calls, street: 'Rua A', number: '1', cep: '' }] })));
+  await page.click('#open');
+  await page.waitForFunction(() => document.getElementById('video').videoWidth > 0);
+  await page.click('#shot');
+  await page.waitForFunction(() => document.querySelectorAll('li').length === 2);
+  await page.evaluate(() => { window.barcode = () => ''; });
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => { window.barcode = () => 'ABC123'; });
+  await page.waitForTimeout(2500);
+  assert.strictEqual(calls, 2);
+  await page.click('#close');
   // 50 endereços embaralhados: rota completa, sem passar do limite
   await page.evaluate(() => localStorage.setItem('stops', JSON.stringify(Array.from({ length: 50 }, (_, i) =>
     ({ name: 'P' + i, street: 'Rua ' + i, number: '1', cep: '', lat: -25 - ((i * 17) % 50) / 1000, lon: -49 })))));

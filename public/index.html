@@ -9,6 +9,8 @@
   .btn,button,a{display:inline-block;border:0;border-radius:10px;padding:12px 16px;margin:4px 4px 4px 0;font-size:1rem;background:#1b1b1b;color:#fff;text-decoration:none;cursor:pointer}
   #route{background:#0b6b3a;width:100%}
   ol{list-style:none;padding:0}
+  video{width:100%;border-radius:12px;background:#000}
+  #shot{background:#0b6b3a}
   li{background:#fff;border-radius:12px;padding:12px;margin:10px 0}
   li.done{opacity:.5}
   input:not([type=file]){box-sizing:border-box;width:100%;padding:8px;margin-top:6px;border:1px solid #ccc;border-radius:8px;font-size:1rem}
@@ -19,10 +21,16 @@
 </head>
 <body>
 <h1>Rota por Etiqueta</h1>
-<label class="btn">Fotografar etiqueta<input id="photo" type="file" accept="image/*" capture="environment" hidden></label>
+<button id="open">Abrir câmera</button>
+<div id="camera" hidden>
+  <video id="video" playsinline muted></video>
+  <button id="shot">Ler etiqueta</button>
+  <button id="close">Fechar câmera</button>
+</div>
+<input id="photo" type="file" accept="image/*" hidden>
 <label class="btn">Várias fotos da galeria<input id="gallery" type="file" accept="image/*" multiple hidden></label>
 <button id="add">Digitar endereço</button>
-<p id="status" role="status">Fotografe a etiqueta de perto, reta e com boa luz.</p>
+<p id="status" role="status">Abra a câmera e aponte para a etiqueta, de perto e com boa luz.</p>
 <ol id="list"></ol>
 <button id="route">Montar rota</button>
 <div id="links"></div>
