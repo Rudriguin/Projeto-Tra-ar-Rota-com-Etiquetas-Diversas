@@ -1,5 +1,6 @@
 // lê a foto da etiqueta com IA de visão (Netlify AI Gateway: sem chave no código)
 import Anthropic from '@anthropic-ai/sdk';
+import { real, isAdmin } from '../lib/sessao.mjs';
 
 const field = { type: 'string' };
 const tool = {
@@ -21,11 +22,16 @@ const tool = {
   },
 };
 
-export default async (req, context, client = new Anthropic()) => {
-  // código de acesso opcional: defina CODIGO_ACESSO no Netlify para só a sua equipe usar a IA
-  const secret = process.env.CODIGO_ACESSO;
-  if (secret && req.headers.get('x-codigo') !== secret)
-    return Response.json({ error: 'Código de acesso incorreto.' }, { status: 401 });
+export default async (req, context, client = new Anthropic(), deps = real()) => {
+  const user = await deps.user();
+  if (!user) return Response.json({ error: 'Entre na sua conta.' }, { status: 401 });
+  deps.checkOrigin(req);
+  const account = await deps.db.account(user);
+  if (!account.approved && !isAdmin(user))
+    return Response.json({ error: 'Sua conta aguarda liberação do administrador.' }, { status: 403 });
+  const limit = Number(process.env.LIMITE_DIARIO) || 100;
+  if (await deps.db.today(user.id) >= limit)
+    return Response.json({ error: `Limite de ${limit} leituras em 24 horas atingido.` }, { status: 429 });
   const { image } = (await req.json().catch(() => null)) || {};
   if (typeof image !== 'string' || image.length > 5_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
     return Response.json({ error: 'Foto inválida ou grande demais.' }, { status: 400 });
@@ -45,6 +51,8 @@ export default async (req, context, client = new Anthropic()) => {
           ],
         }],
       });
+      // falha ao registrar não pode perder a leitura já paga
+      try { await deps.db.record(user.id, model, message.usage); } catch (e) { console.error('uso', e.message); }
       const call = message.content.find(c => c.type === 'tool_use');
       return Response.json({ entregas: call?.input.entregas ?? [] });
     } catch (e) {

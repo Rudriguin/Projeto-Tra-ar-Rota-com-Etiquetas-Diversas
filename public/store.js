@@ -43,7 +43,24 @@
   const resolve = k => { const all = read('problems', '{}'); delete all[k]; write('problems', all); };
   const fix = (s, pos) => { const all = read('fixes', '{}'); all[key(s)] = pos; write('fixes', all); };
 
+  // cada conta vê só os próprios dados quando o aparelho é compartilhado
+  const KEYS = ['stops', 'routeId', 'routes', 'places', 'problems', 'fixes'];
+  function switchUser(id) {
+    const owner = localStorage.getItem('owner');
+    if (owner === id) return;
+    if (owner) {
+      for (const n of KEYS) {
+        const current = localStorage.getItem(n), saved = localStorage.getItem(`${id}:${n}`);
+        if (current !== null) localStorage.setItem(`${owner}:${n}`, current);
+        if (saved !== null) localStorage.setItem(n, saved); else localStorage.removeItem(n);
+      }
+    }
+    localStorage.setItem('owner', id);
+    if (owner) location.reload();
+  }
+
   const api = {
+    switchUser,
     key, label, visit, problem, saveRoute, resolve, fix,
     routes: () => read('routes', '[]'),
     places: () => Object.values(read('places', '{}')).sort((a, b) => b.count - a.count || b.last - a.last),
@@ -51,7 +68,7 @@
     problemFor: s => read('problems', '{}')[key(s)],
     fixFor: s => read('fixes', '{}')[key(s)],
     removeRoute: id => write('routes', read('routes', '[]').filter(r => r.id !== id)),
-    wipe: () => ['stops', 'routeId', 'routes', 'places', 'problems', 'fixes'].forEach(n => localStorage.removeItem(n)),
+    wipe: () => KEYS.forEach(n => localStorage.removeItem(n)),
   };
   if (typeof module !== 'undefined') module.exports = api; else root.Store = api;
 })(this);

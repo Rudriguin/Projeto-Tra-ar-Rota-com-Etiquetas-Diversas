@@ -13,5 +13,7 @@ Revisão manual do código, `npm audit` e `pip-audit` (nenhuma vulnerabilidade c
 | `ml-digitos` aceitava NaN e rodava como root no Docker | Baixa | Corrigido |
 | Endereços enviados a serviços de terceiros | Informativo | Inerente ao funcionamento; ver README |
 | `ml-digitos` com dependências Python sem versão fixa | Baixa | Em aberto |
+| IA sem autenticação | Alta | Corrigido: exige login e conta liberada pelo administrador |
+| Troca de aparelho mistura dados de contas diferentes | Média | Corrigido: cada conta tem seus dados no aparelho |
 
 Não foi feito teste de invasão no site publicado.

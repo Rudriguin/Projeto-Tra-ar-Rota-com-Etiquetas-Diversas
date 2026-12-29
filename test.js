@@ -7,8 +7,33 @@ const { optimize } = require('./public/logic.js');
   const { default: ler } = await import('./netlify/functions/ler.mjs');
   const fake = { messages: { create: async () => ({ content: [{ type: 'tool_use', input: { entregas: [{ cep: '1' }] } }] }) } };
   const req = body => new Request('http://x/api/ler', { method: 'POST', body: JSON.stringify(body) });
-  assert.strictEqual((await (await ler(req({ image: 'abc' }), {}, fake)).json()).entregas.length, 1);
-  assert.strictEqual((await ler(req({}), {}, fake)).status, 400);
+  // funções da nuvem contra um Postgres em memória, com a migração de verdade
+  const { NetlifyDB } = await import('@netlify/database-dev');
+  const local = new NetlifyDB();
+  process.env.NETLIFY_DB_URL = await local.start();
+  await local.applyMigrations('./netlify/database/migrations');
+  const { getDatabase } = await import('@netlify/database');
+  const { dados } = await import('./netlify/lib/dados.mjs');
+  const { default: gastos } = await import('./netlify/functions/gastos.mjs');
+  const database = getDatabase();
+  const deps = (user) => ({ user: async () => user, checkOrigin: () => {}, db: dados(database.sql) });
+  const driver = { id: 'u1', email: 'a@example.com' }, boss = { id: 'u2', email: 'b@example.com', roles: ['admin'] };
+  fake.messages.create = async () => ({ usage: { input_tokens: 3000, output_tokens: 200 }, content: [{ type: 'tool_use', input: { entregas: [{ cep: '1' }] } }] });
+  assert.strictEqual((await ler(req({ image: 'abc' }), {}, fake, deps(null))).status, 401);
+  assert.strictEqual((await ler(req({ image: 'abc' }), {}, fake, deps(driver))).status, 403);
+  const approve = user => gastos(new Request('http://x/api/gastos', { method: 'POST', body: JSON.stringify({ id: 'u1', approved: true }) }), {}, deps(user));
+  assert.strictEqual((await approve(driver)).status, 403);
+  assert.strictEqual((await approve(boss)).status, 200);
+  assert.strictEqual((await ler(req({ image: 'abc' }), {}, fake, deps(driver))).status, 200);
+  assert.strictEqual((await ler(req({}), {}, fake, deps(driver))).status, 400);
+  const seen = await (await gastos(new Request('http://x/api/gastos'), {}, deps(driver))).json();
+  assert.strictEqual(seen.accounts.length, 1);
+  assert.strictEqual(seen.accounts[0].reads, 1);
+  assert.ok(Math.abs(seen.accounts[0].credits - 0.72) < 1e-9);
+  process.env.LIMITE_DIARIO = '1';
+  assert.strictEqual((await ler(req({ image: 'abc' }), {}, fake, deps(driver))).status, 429);
+  await database.pool.end();
+  await local.stop();
   const p = (lat) => ({ lat, lon: 0 });
   assert.deepStrictEqual(optimize(p(0), [p(3), p(1), p(2)]).map(s => s.lat), [1, 2, 3]);
   const types = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm' };
@@ -21,6 +46,13 @@ const { optimize } = require('./public/logic.js');
   }).listen(8123);
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const page = await browser.newPage({ viewport: { width: 400, height: 900 } });
+  // login simulado: o Identity só funciona no site publicado
+  await page.route('**/vendor/identity.js', r => r.fulfill({ contentType: 'text/javascript', body: `
+    const who = () => localStorage.getItem('fake') ? { id: 'u1', email: 'teste@example.com' } : null;
+    window.Auth = { handleAuthCallback: async () => null, getUser: async () => who(),
+      login: async (e, p) => { if (p !== 'segredo123') throw { status: 401 }; localStorage.setItem('fake', 1); return who(); },
+      logout: async () => localStorage.removeItem('fake') };` }));
+  await page.route('**/api/gastos', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ admin: true, approved: true, accounts: [{ id: 'u1', email: 'teste@example.com', name: '', approved: false, reads: 3, credits: 4.5 }] }) }));
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setContent(`<body style="font:28px Arial;padding:30px;width:700px">
@@ -32,6 +64,17 @@ const { optimize } = require('./public/logic.js');
   await page.route('**/router.project-osrm.org/**', r => r.fulfill(json({ code: 'Ok', durations: Array.from({ length: 51 }, (_, i) => Array.from({ length: 51 }, (_, j) => Math.abs(i - j))) })));
   await page.route('**/api/ler', r => r.fulfill(json({ entregas: [{ name: 'Maria', street: 'Rua das Flores', number: '123', cep: '80010-000' }] })));
   await page.goto('http://localhost:8123');
+  assert.strictEqual(await page.isVisible('#open'), false);
+  await page.fill('#auth-email', 'teste@example.com');
+  await page.fill('#auth-password', 'errada');
+  await page.click('#auth-send');
+  await page.waitForSelector('text=E-mail ou senha incorretos');
+  await page.fill('#auth-password', 'segredo123');
+  await page.click('#auth-send');
+  await page.waitForSelector('#open');
+  await page.click('nav >> text=Conta');
+  await page.waitForSelector('text=4.5 créditos de IA');
+  await page.click('nav >> text=Entregas');
   await page.setInputFiles('#photo', { name: 'e.png', mimeType: 'image/png', buffer: label });
   await page.waitForSelector('li', { timeout: 90000 });
   const value = l => page.inputValue(`li input[aria-label="${l}"]`);

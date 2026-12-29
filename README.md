@@ -48,7 +48,7 @@ Para publicar, conecte o repositório ao Netlify: o `netlify.toml` já define o 
 
 | Variável (opcional) | Para quê |
 |---|---|
-| `CODIGO_ACESSO` | Exige um código para usar a leitura por IA e protege seus créditos |
+| `LIMITE_DIARIO` | Máximo de leituras por pessoa a cada 24h (padrão 100) |
 
 ## 💰 Custo
 
@@ -71,3 +71,11 @@ ml-digitos/          projeto extra: rede neural que reconhece dígitos (FastAPI)
 ## ⚠️ Limites
 
 Foto borrada ou etiqueta manuscrita pode exigir correção manual. Os serviços de mapa são públicos e gratuitos, para uso leve.
+
+## 👤 Login e contas
+
+Login por e-mail com confirmação (Netlify Identity). No painel do Netlify, aba Identity, convide quem vai usar o app, defina "Invite only" e dê o papel `admin` a quem for administrar.
+
+- **Conta e gastos:** cada um vê suas leituras do mês; o administrador vê de todos e libera ou bloqueia contas.
+- **Nova conta:** fica bloqueada até o administrador liberar em Conta → Liberar.
+- **`LIMITE_DIARIO`** (variável opcional no Netlify): máximo de leituras por pessoa a cada 24h. Padrão: 100.

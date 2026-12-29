@@ -1,9 +1,17 @@
 {
   "name": "rota-etiqueta",
   "private": true,
-  "scripts": { "build": "node build.js" },
+  "scripts": {
+    "build": "node build.js"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
+    "@netlify/database": "^2.0.6",
+    "@netlify/identity": "^2.0.1",
     "@zxing/library": "0.21.3"
+  },
+  "devDependencies": {
+    "@netlify/database-dev": "^1.0.2",
+    "esbuild": "^0.28.2"
   }
 }

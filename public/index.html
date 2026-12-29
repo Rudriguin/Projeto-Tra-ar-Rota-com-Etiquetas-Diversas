@@ -21,11 +21,27 @@
   nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:4px;background:#fff;border-top:1px solid #ddd;padding:6px}
   nav button{flex:1;max-width:136px;margin:0;padding:6px 2px;font-size:.8rem;background:#eee;color:#1b1b1b}
   nav button.on{background:#0b6b3a;color:#fff}
+  [hidden]{display:none!important}
+  #auth-form button{width:100%;background:#0b6b3a}
   footer{font-size:.8rem;color:#666}
 </style>
 </head>
 <body>
 <h1>Rota por Etiqueta</h1>
+<section id="auth">
+  <h2 id="auth-title">Entrar</h2>
+  <form id="auth-form">
+    <input id="auth-name" placeholder="Seu nome" autocomplete="name" aria-label="Nome">
+    <input id="auth-email" type="email" placeholder="E-mail" autocomplete="email" aria-label="E-mail">
+    <input id="auth-password" type="password" placeholder="Senha" aria-label="Senha">
+    <button id="auth-send">Entrar</button>
+  </form>
+  <p id="auth-status" role="status"></p>
+  <button data-mode="entrar">Já tenho conta</button>
+  <button data-mode="cadastrar">Criar conta</button>
+  <button data-mode="esqueci">Esqueci a senha</button>
+</section>
+<div id="app" hidden>
 <section id="view-entregas">
 <button id="open">Abrir câmera</button>
 <div id="camera" hidden>
@@ -45,17 +61,22 @@
 <section id="view-rotas" hidden><h2>Rotas antigas</h2><div id="routes"></div></section>
 <section id="view-lugares" hidden><h2>Lugares mais visitados</h2><div id="places"></div></section>
 <section id="view-problemas" hidden><h2>Endereços problemáticos</h2><div id="problems"></div></section>
+<section id="view-conta" hidden><h2>Conta e gastos</h2><p id="who"></p><button id="logout">Sair</button><div id="spending"></div></section>
 <nav>
   <button data-view="entregas">📦<br>Entregas</button>
   <button data-view="rotas">🗺️<br>Rotas</button>
   <button data-view="lugares">⭐<br>Lugares</button>
   <button data-view="problemas">⚠️<br>Problemas</button>
+  <button data-view="conta">👤<br>Conta</button>
 </nav>
 <button id="clear">Apagar tudo</button>
+</div>
 <footer>Entregas e histórico ficam salvos neste aparelho; a foto é enviada a uma IA para leitura. CEP e endereço são consultados no ViaCEP, no OpenStreetMap e no OSRM. Até 50 endereços.</footer>
 <script src="/vendor/zxing.min.js"></script>
+<script src="/vendor/identity.js"></script>
 <script src="/logic.js"></script>
 <script src="/store.js"></script>
 <script src="/app.js"></script>
+<script src="/login.js"></script>
 </body>
 </html>
