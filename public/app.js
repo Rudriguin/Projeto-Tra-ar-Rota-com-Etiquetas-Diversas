@@ -1,6 +1,11 @@
 const $ = id => document.getElementById(id);
 let stops = JSON.parse(localStorage.getItem('stops') || '[]');
-const save = () => localStorage.setItem('stops', JSON.stringify(stops));
+let routeId = Number(localStorage.getItem('routeId')) || 0;
+const save = () => {
+  localStorage.setItem('stops', JSON.stringify(stops));
+  localStorage.setItem('routeId', routeId);
+  if (routeId && stops.length) Store.saveRoute(routeId, stops);
+};
 const status = t => ($('status').textContent = t);
 const MAX = 50;
 const full = () => stops.length >= MAX && (status(`Limite de ${MAX} endereços. Exclua os já entregues.`), true);
@@ -65,47 +70,133 @@ async function geocode(s) {
   return null;
 }
 
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+const button = (text, onclick) => el('button', { textContent: text, onclick });
+const day = t => new Date(t).toLocaleDateString('pt-BR');
+const mapsTo = s => s.fixed ? `${s.lat},${s.lon}` : address(s);
+const REASONS = ['Cliente ausente', 'Endereço não encontrado', 'Número errado', 'Recusado', 'Acesso difícil', 'Outro'];
+
+function savePosition(s) {
+  status('Pegando sua posição…');
+  navigator.geolocation.getCurrentPosition(p => {
+    const pos = { lat: p.coords.latitude, lon: p.coords.longitude };
+    Store.fix(s, pos);
+    Object.assign(s, pos, { fixed: true, approx: false, note: '' });
+    save(); render();
+    status('Local salvo: nas próximas rotas uso essa posição.');
+  }, () => status('Não consegui pegar a posição. Libere a localização.'), { enableHighAccuracy: true, timeout: 10000 });
+}
+
 function render() {
   const list = $('list');
   list.textContent = '';
   stops.forEach((s, i) => {
-    const li = document.createElement('li');
-    if (s.done) li.className = 'done';
-    const title = document.createElement('b');
-    title.textContent = `${i + 1}. ${s.name || 'Entrega'}${s.code ? ' · ' + s.code.slice(-13) : ''}`;
-    li.append(title);
+    const li = el('li', { className: s.done ? 'done' : '' });
+    li.append(el('b', { textContent: `${i + 1}. ${s.name || 'Entrega'}${s.code ? ' · ' + s.code.slice(-13) : ''}` }));
+    const problem = Store.problemFor(s);
+    if (problem) {
+      const last = problem.reasons[problem.reasons.length - 1];
+      li.append(el('small', { textContent: `⚠️ Já deu problema aqui: ${last.reason} (${day(last.date)})` }));
+    }
     for (const [key, label] of [['street', 'Rua'], ['number', 'Número'], ['cep', 'CEP'], ['city', 'Cidade']]) {
-      const input = document.createElement('input');
-      input.value = s[key] || ''; input.placeholder = label;
-      input.setAttribute('aria-label', label);
+      const input = el('input', { value: s[key] || '', placeholder: label, ariaLabel: label });
       input.onchange = async () => {
         s[key] = key === 'cep' ? input.value.replace(/\D/g, '') : input.value.trim();
-        delete s.lat;
+        delete s.lat; delete s.fixed;
         if (key === 'cep') await fillFromCep(s);
         save(); render();
       };
       li.append(input);
     }
-    if (s.note) { const p = document.createElement('small'); p.textContent = s.note; li.append(p); }
+    if (s.note) li.append(el('small', { textContent: s.note }));
     if (s.street || s.cep) {
-      const a = document.createElement('a');
-      a.href = Logic.mapsLinks([address(s)])[0]; a.target = '_blank'; a.rel = 'noopener';
-      a.textContent = 'Navegar';
-      li.append(a);
+      li.append(el('a', { textContent: 'Navegar', href: Logic.mapsLinks([mapsTo(s)])[0], target: '_blank', rel: 'noopener' }));
     }
-    for (const [label, action] of [
-      [s.done ? 'Reabrir' : 'Entregue', () => (s.done = !s.done)],
-      ['Excluir', () => stops.splice(i, 1)],
-    ]) {
-      const b = document.createElement('button');
-      b.textContent = label;
-      b.onclick = () => { action(); save(); render(); };
-      li.append(b);
+    li.append(
+      button(s.done ? 'Reabrir' : 'Entregue', () => { s.done = !s.done; Store.visit(s, s.done ? 1 : -1); save(); render(); }),
+      button('Excluir', () => { stops.splice(i, 1); save(); render(); }),
+    );
+    if (s.street || s.cep) {
+      const select = el('select', { ariaLabel: 'Relatar problema' },
+        el('option', { textContent: 'Relatar problema…', value: '' }),
+        ...REASONS.map(r => el('option', { textContent: r })));
+      select.onchange = () => { Store.problem(s, select.value); render(); };
+      li.append(select, button('Salvar local aqui', () => savePosition(s)));
     }
     list.append(li);
   });
+  $('finish').hidden = !stops.length;
   $('links').textContent = '';
 }
+
+const card = (title, ...children) => el('div', { className: 'card' }, el('b', { textContent: title }), ...children);
+const line = text => el('p', { textContent: text });
+
+const views = {
+  entregas: render,
+  rotas() {
+    const box = $('routes');
+    box.textContent = '';
+    const routes = Store.routes();
+    if (!routes.length) box.append(line('Nenhuma rota ainda. Elas aparecem aqui depois de montar a primeira.'));
+    for (const r of routes) {
+      const done = r.stops.filter(s => s.done).length;
+      box.append(card(`${day(r.id)} · ${r.stops.length} paradas · ${done} entregues`,
+        line(r.stops.slice(0, 3).map(s => s.street).filter(Boolean).join(', ') + (r.stops.length > 3 ? '…' : '')),
+        button('Repetir', () => {
+          if (stops.length && !confirm('Substituir a lista atual por esta rota?')) return;
+          stops = r.stops.map(s => ({ ...s, done: false }));
+          routeId = 0; save(); show('entregas');
+        }),
+        button('Apagar', () => {
+          Store.removeRoute(r.id);
+          if (r.id === routeId) { routeId = 0; save(); }
+          views.rotas();
+        })));
+    }
+  },
+  lugares() {
+    const box = $('places');
+    box.textContent = '';
+    const places = Store.places().slice(0, 30);
+    if (!places.length) box.append(line('Marque entregas como "Entregue" para ver os lugares mais visitados.'));
+    places.forEach((p, i) => box.append(card(`${i + 1}º · ${p.count} entrega(s)`, line(p.label), el('small', { textContent: `Última: ${day(p.last)}` }))));
+  },
+  problemas() {
+    const box = $('problems');
+    box.textContent = '';
+    const problems = Store.problems();
+    if (!problems.length) box.append(line('Nenhum endereço problemático.'));
+    for (const [key, p] of problems.sort((a, b) => b[1].reasons.length - a[1].reasons.length)) {
+      box.append(card(p.label,
+        ...p.reasons.slice().reverse().map(r => line(`${day(r.date)}: ${r.reason}`)),
+        button('Resolvido', () => { Store.resolve(key); views.problemas(); })));
+    }
+  },
+};
+
+function show(name) {
+  if (name !== 'entregas') closeCamera();
+  for (const view of Object.keys(views)) $('view-' + view).hidden = view !== name;
+  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.view === name);
+  views[name]();
+  scrollTo(0, 0);
+}
+
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => show(b.dataset.view);
+
+$('finish').onclick = () => {
+  if (!confirm('Finalizar a rota e limpar a lista?')) return;
+  if (!routeId) routeId = Date.now();
+  save();
+  stops = []; routeId = 0; save(); render();
+  status('Rota guardada em "Rotas".');
+};
 
 let audio;
 function beep(ok = true) {
@@ -224,8 +315,8 @@ $('shot').onclick = () => capture(frame());
 $('close').onclick = closeCamera;
 
 $('clear').onclick = () => {
-  if (!confirm('Apagar todos os endereços deste aparelho?')) return;
-  stops = []; save(); render();
+  if (!confirm('Apagar entregas, histórico, lugares e problemas deste aparelho?')) return;
+  stops = []; routeId = 0; Store.wipe(); show('entregas');
 };
 
 $('add').onclick = () => { if (full()) return; stops.push({ name: '', street: '', number: '', cep: '' }); save(); render(); };
@@ -249,7 +340,10 @@ $('route').onclick = async () => {
     p => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => res(null), { timeout: 8000 }));
   for (const [i, s] of open.entries()) {
     status(`Localizando ${i + 1} de ${open.length}…`);
-    if (s.lat === undefined) Object.assign(s, await geocode(s));
+    const fixed = Store.fixFor(s);
+    if (fixed) Object.assign(s, fixed, { fixed: true, approx: false });
+    else if (s.lat === undefined) Object.assign(s, await geocode(s));
+    if (s.lat === undefined) Store.problem(s, 'Endereço não localizado no mapa');
     s.note = s.lat === undefined ? 'Endereço não localizado: corrija e monte a rota de novo.'
       : s.approx ? 'Posição aproximada: confira o número.' : '';
   }
@@ -259,8 +353,9 @@ $('route').onclick = async () => {
   const found = Logic.optimize(start, located, cost || undefined);
   const lost = open.filter(s => s.lat === undefined);
   stops = [...found, ...lost, ...stops.filter(s => s.done)];
+  routeId ||= Date.now();
   save(); render();
-  Logic.mapsLinks(found.map(address)).forEach((url, i) => {
+  Logic.mapsLinks(found.map(mapsTo)).forEach((url, i) => {
     const a = document.createElement('a');
     a.href = url; a.target = '_blank'; a.rel = 'noopener';
     a.textContent = `Abrir trecho ${i + 1} no Google Maps`;
@@ -270,4 +365,4 @@ $('route').onclick = async () => {
   $('route').disabled = false;
 };
 
-render();
+show('entregas');

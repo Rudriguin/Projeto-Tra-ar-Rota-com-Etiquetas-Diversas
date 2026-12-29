@@ -21,6 +21,14 @@
 | 🧭 **Otimiza o percurso** | Tempo de carro (OSRM) + vizinho mais próximo e 2-opt |
 | 🚚 **Guia o entregador** | Abre no Google Maps, por trecho ou parada a parada |
 
+## 📋 Menu
+
+- **Entregas:** lista atual, câmera e rota
+- **Rotas:** histórico, com opção de repetir
+- **Lugares:** endereços que mais recebem entregas
+- **Problemas:** ausente, número errado, acesso difícil; o app avisa quando o endereço volta
+- **Salvar local aqui:** corrige a posição no mapa para as próximas rotas
+
 ## 🔄 Como funciona
 
 ```mermaid

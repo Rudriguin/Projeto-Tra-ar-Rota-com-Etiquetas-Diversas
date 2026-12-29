@@ -53,6 +53,27 @@ const { optimize } = require('./public/logic.js');
   await page.waitForTimeout(2500);
   assert.strictEqual(calls, 2);
   await page.click('#close');
+  // menu: entregue vira lugar visitado, problema avisa e rota vai para o histórico
+  page.on('dialog', d => d.accept());
+  const count = sel => page.locator(sel).count();
+  await page.click('li >> nth=0 >> text=Entregue');
+  await page.selectOption('li >> nth=0 >> select', 'Cliente ausente');
+  assert.match(await page.textContent('li >> nth=0'), /Já deu problema/);
+  await page.click('#finish');
+  assert.strictEqual(await count('li'), 0);
+  await page.click('nav >> text=Lugares');
+  assert.strictEqual(await count('#places .card'), 1);
+  await page.click('nav >> text=Problemas');
+  assert.strictEqual(await count('#problems .card'), 1);
+  await page.screenshot({ path: process.argv[2].replace('.png', '-menu.png') });
+  await page.click('text=Resolvido');
+  assert.strictEqual(await count('#problems .card'), 0);
+  await page.click('nav >> text=Rotas');
+  assert.ok(await count('#routes .card') >= 1);
+  await page.click('#routes >> text=Repetir >> nth=0');
+  assert.ok(await count('li') >= 1);
+  await page.click('#clear');
+  assert.strictEqual(await count('li'), 0);
   // 50 endereços embaralhados: rota completa, sem passar do limite
   await page.evaluate(() => localStorage.setItem('stops', JSON.stringify(Array.from({ length: 50 }, (_, i) =>
     ({ name: 'P' + i, street: 'Rua ' + i, number: '1', cep: '', lat: -25 - ((i * 17) % 50) / 1000, lon: -49 })))));
