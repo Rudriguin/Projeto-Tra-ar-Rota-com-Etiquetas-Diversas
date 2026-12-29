@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reconhecedor de dígitos</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#14161a;color:#eee;display:flex;flex-direction:column;align-items:center;padding:24px}
+  canvas{background:#000;border:1px solid #444;border-radius:12px;touch-action:none;width:280px;height:280px}
+  button{margin:12px;padding:10px 24px;border:0;border-radius:8px;font-size:1rem;cursor:pointer}
+  #out{font-size:4rem;margin:0}
+</style>
+</head>
+<body>
+<h1>Desenhe um número</h1>
+<canvas id="c" width="280" height="280"></canvas>
+<button id="clear">Limpar</button>
+<p id="out">–</p>
+<p id="conf"></p>
+<script>
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+const out = document.getElementById('out'), conf = document.getElementById('conf');
+ctx.strokeStyle = '#fff'; ctx.lineWidth = 24; ctx.lineCap = ctx.lineJoin = 'round';
+let drawing = false;
+const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX-r.left)*c.width/r.width, (e.clientY-r.top)*c.height/r.height]; };
+c.onpointerdown = e => { drawing = true; c.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); ctx.lineTo(...pos(e)); ctx.stroke(); };
+c.onpointermove = e => { if (drawing) { ctx.lineTo(...pos(e)); ctx.stroke(); } };
+c.onpointerup = () => { drawing = false; predict(); };
+document.getElementById('clear').onclick = () => { ctx.clearRect(0,0,280,280); out.textContent = '–'; conf.textContent = ''; };
+
+// recorta o desenho, centraliza e reduz para 8x8, como no conjunto de treino
+function pixels() {
+  const d = ctx.getImageData(0,0,280,280).data;
+  let x0=280, y0=280, x1=-1, y1=-1;
+  for (let y=0;y<280;y++) for (let x=0;x<280;x++) if (d[(y*280+x)*4+3] > 0) {
+    x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y);
+  }
+  if (x1 < 0) return null;
+  const w=x1-x0+1, h=y1-y0+1, side=Math.max(w,h);
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = 8;
+  const t = tmp.getContext('2d'); t.imageSmoothingQuality = 'high';
+  t.drawImage(c, x0, y0, w, h, (8-8*w/side)/2, (8-8*h/side)/2, 8*w/side, 8*h/side);
+  const s = t.getImageData(0,0,8,8).data;
+  return Array.from({length:64}, (_,i) => s[i*4+3]/255);
+}
+async function predict() {
+  const p = pixels(); if (!p) return;
+  try {
+    const r = await fetch('/api/predict', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pixels:p})});
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    out.textContent = j.digit; conf.textContent = 'confiança ' + (j.confidence*100).toFixed(0) + '%';
+  } catch { conf.textContent = 'Erro ao consultar o modelo'; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "rota-etiqueta",
+  "private": true,
+  "scripts": { "build": "node build.js" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "@zxing/library": "0.21.3"
+  }
+}
