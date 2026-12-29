@@ -22,8 +22,12 @@ const tool = {
 };
 
 export default async (req, context, client = new Anthropic()) => {
-  const { image } = await req.json().catch(() => ({}));
-  if (typeof image !== 'string' || !image || image.length > 5_000_000)
+  // código de acesso opcional: defina CODIGO_ACESSO no Netlify para só a sua equipe usar a IA
+  const secret = process.env.CODIGO_ACESSO;
+  if (secret && req.headers.get('x-codigo') !== secret)
+    return Response.json({ error: 'Código de acesso incorreto.' }, { status: 401 });
+  const { image } = (await req.json().catch(() => null)) || {};
+  if (typeof image !== 'string' || image.length > 5_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
     return Response.json({ error: 'Foto inválida ou grande demais.' }, { status: 400 });
   // o mais barato primeiro; se o modelo recusar, tenta o próximo
   let error;
@@ -48,12 +52,12 @@ export default async (req, context, client = new Anthropic()) => {
       error = e;
     }
   }
-  const detail = String(error.message || '').slice(0, 200);
-  return Response.json({ error: `IA indisponível (${error.status || 'sem resposta'}): ${detail}` }, { status: 502 });
+  // o detalhe fica só no log do servidor
+  return Response.json({ error: `IA indisponível (${error.status || 'sem resposta'}).` }, { status: 502 });
 };
 
 export const config = {
   path: '/api/ler',
   method: 'POST',
-  rateLimit: { windowLimit: 60, windowSize: 60, aggregateBy: ['ip', 'domain'] },
+  rateLimit: { windowLimit: 20, windowSize: 60, aggregateBy: ['ip', 'domain'] },
 };

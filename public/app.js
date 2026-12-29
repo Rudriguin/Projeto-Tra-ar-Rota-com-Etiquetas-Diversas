@@ -26,7 +26,12 @@ function barcode(canvas) {
 
 async function ler(canvas) {
   const image = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-  const res = await fetch('/api/ler', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
+  const send = () => fetch('/api/ler', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-codigo': encodeURIComponent(localStorage.getItem('codigo') || '') }, body: JSON.stringify({ image }) });
+  let res = await send();
+  if (res.status === 401) {
+    localStorage.setItem('codigo', prompt('Código de acesso da equipe:') || '');
+    res = await send();
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `Erro ${res.status} no servidor.`);
   return body.entregas;
@@ -127,6 +132,11 @@ $('photo').onchange = $('gallery').onchange = async e => {
     }
     status(failed ? `${failed} foto(s) sem leitura. ${reason || 'Fotografe a etiqueta mais de perto.'}` : 'Confira os endereços e monte a rota.');
   }
+};
+
+$('clear').onclick = () => {
+  if (!confirm('Apagar todos os endereços deste aparelho?')) return;
+  stops = []; save(); render();
 };
 
 $('add').onclick = () => { if (full()) return; stops.push({ name: '', street: '', number: '', cep: '' }); save(); render(); };

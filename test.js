@@ -15,7 +15,8 @@ const { optimize } = require('./public/logic.js');
   const server = http.createServer((req, res) => {
     const file = 'public' + (req.url === '/' ? '/index.html' : req.url);
     if (!fs.existsSync(file)) return res.writeHead(404).end();
-    res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] || 'application/octet-stream' });
+    const csp = fs.readFileSync('netlify.toml', 'utf8').match(/Content-Security-Policy = "(.*)"/)[1];
+    res.writeHead(200, { 'Content-Security-Policy': csp, 'Content-Type': types[file.split('.').pop()] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
   }).listen(8123);
   const browser = await chromium.launch();

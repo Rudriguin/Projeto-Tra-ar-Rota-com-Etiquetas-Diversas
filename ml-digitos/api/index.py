@@ -5,6 +5,8 @@ from pathlib import Path
 import numpy as np
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
+from typing import Annotated
+
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,7 +17,7 @@ app = FastAPI(title="Reconhecedor de dígitos")
 
 
 class Image(BaseModel):
-    pixels: list[float] = Field(min_length=64, max_length=64, description="8x8, valores de 0 a 1")
+    pixels: list[Annotated[float, Field(allow_inf_nan=False)]] = Field(min_length=64, max_length=64, description="8x8, valores de 0 a 1")
 
 
 def predict_proba(pixels):
