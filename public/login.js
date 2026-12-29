@@ -89,7 +89,7 @@
       if (body.admin) {
         item.append(button(a.approved ? 'Bloquear' : 'Liberar', () => showSpending({
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: a.id, approved: !a.approved }),
-        })));
+        }), a.approved ? 'btn-danger' : 'btn-primary'));
       }
       box.append(item);
     }

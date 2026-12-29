@@ -71,7 +71,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const button = (text, onclick) => el('button', { textContent: text, onclick });
+const button = (text, onclick, variant) => el('button', { textContent: text, onclick, className: variant || '' });
 const day = t => new Date(t).toLocaleDateString('pt-BR');
 const mapsTo = s => s.fixed ? `${s.lat},${s.lon}` : address(s);
 const REASONS = ['Cliente ausente', 'Endereço não encontrado', 'Número errado', 'Recusado', 'Acesso difícil', 'Outro'];
@@ -110,18 +110,18 @@ function render() {
     }
     if (s.note) li.append(el('small', { textContent: s.note }));
     if (s.street || s.cep) {
-      li.append(el('a', { textContent: 'Navegar', href: Logic.mapsLinks([mapsTo(s)])[0], target: '_blank', rel: 'noopener' }));
+      li.append(el('a', { textContent: 'Navegar', href: Logic.mapsLinks([mapsTo(s)])[0], target: '_blank', rel: 'noopener', className: 'btn btn-ghost' }));
     }
     li.append(
-      button(s.done ? 'Reabrir' : 'Entregue', () => { s.done = !s.done; Store.visit(s, s.done ? 1 : -1); save(); render(); }),
-      button('Excluir', () => { stops.splice(i, 1); save(); render(); }),
+      button(s.done ? 'Reabrir' : 'Entregue', () => { s.done = !s.done; Store.visit(s, s.done ? 1 : -1); save(); render(); }, s.done ? '' : 'btn-primary'),
+      button('Excluir', () => { stops.splice(i, 1); save(); render(); }, 'btn-danger'),
     );
     if (s.street || s.cep) {
       const select = el('select', { ariaLabel: 'Relatar problema' },
         el('option', { textContent: 'Relatar problema…', value: '' }),
         ...REASONS.map(r => el('option', { textContent: r })));
       select.onchange = () => { Store.problem(s, select.value); render(); };
-      li.append(select, button('Salvar local aqui', () => savePosition(s)));
+      li.append(select, button('Salvar local aqui', () => savePosition(s), 'btn-ghost'));
     }
     list.append(li);
   });
@@ -148,12 +148,12 @@ const views = {
           if (stops.length && !confirm('Substituir a lista atual por esta rota?')) return;
           stops = r.stops.map(s => ({ ...s, done: false }));
           routeId = 0; save(); show('entregas');
-        }),
+        }, 'btn-primary'),
         button('Apagar', () => {
           Store.removeRoute(r.id);
           if (r.id === routeId) { routeId = 0; save(); }
           views.rotas();
-        })));
+        }, 'btn-danger')));
     }
   },
   lugares() {
@@ -171,7 +171,7 @@ const views = {
     for (const [key, p] of problems.sort((a, b) => b[1].reasons.length - a[1].reasons.length)) {
       box.append(card(p.label,
         ...p.reasons.slice().reverse().map(r => line(`${day(r.date)}: ${r.reason}`)),
-        button('Resolvido', () => { Store.resolve(key); views.problemas(); })));
+        button('Resolvido', () => { Store.resolve(key); views.problemas(); }, 'btn-ghost')));
     }
   },
 };
